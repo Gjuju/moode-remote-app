@@ -1,0 +1,119 @@
+/* Local screens only (instances, form, error). The moOde UI is displayed by the native WebView. */
+:root {
+  --bg: #202020;          /* moOde default theme background */
+  --surface: #2c2c2c;
+  --border: #3a3a3a;
+  --text: #ececec;
+  --muted: #9a9a9a;
+  --accent: #e0e0e0;
+  --accent-text: #202020;
+  --danger: #ff7b72;
+  /* Capacitor sets --safe-area-inset-* on Android, iOS provides env() */
+  --sat: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --sar: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+  --sab: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --sal: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.4 -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, sans-serif;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+[hidden] { display: none !important; }
+
+.screen {
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: calc(var(--sat) + 1rem) calc(var(--sar) + 1rem) calc(var(--sab) + 1.5rem) calc(var(--sal) + 1rem);
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+}
+
+.screen.center {
+  min-height: 100vh;
+  min-height: 100dvh;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+}
+
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.75rem; }
+
+h1 { font-size: 1.5rem; font-weight: 600; margin: 0; }
+p { margin: 0; }
+.muted { color: var(--muted); }
+.small { font-size: .85rem; word-break: break-all; }
+.hint { color: var(--muted); font-size: .85rem; }
+
+/* Form */
+form { display: flex; flex-direction: column; gap: .5rem; }
+label { font-size: .9rem; color: var(--muted); margin-top: .5rem; }
+input[type="text"], input[type="url"] {
+  width: 100%;
+  font: inherit;
+  font-size: 1rem; /* >= 16px: no zoom on iOS focus */
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: .5rem;
+  padding: .75rem;
+}
+input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.check { display: flex; align-items: center; gap: .6rem; color: var(--text); font-size: .95rem; margin: .75rem 0 .25rem; }
+.check input { width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--accent); }
+.error { color: var(--danger); font-size: .9rem; }
+
+/* Buttons */
+.btn {
+  width: 100%;
+  min-height: 3rem;
+  margin-top: .5rem;
+  font: inherit;
+  font-weight: 600;
+  color: var(--accent-text);
+  background: var(--accent);
+  border: 0;
+  border-radius: .5rem;
+}
+.btn.secondary { color: var(--text); background: transparent; border: 1px solid var(--border); }
+.screen.center .btn { max-width: 20rem; }
+.link {
+  font: inherit;
+  color: var(--text);
+  background: none;
+  border: 0;
+  padding: .75rem .25rem;
+  min-height: 2.75rem;
+}
+.link.danger { color: var(--danger); margin-top: 1rem; }
+button:active { opacity: .7; }
+
+/* Instances list */
+.list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: .5rem; overflow: hidden; }
+.list:empty { display: none; }
+.item { display: flex; align-items: stretch; background: var(--surface); }
+.item + .item { border-top: 1px solid var(--border); }
+.item button { font: inherit; color: var(--text); background: none; border: 0; }
+.item .star { width: 2.75rem; flex: none; font-size: 1.25rem; color: var(--muted); }
+.item .star[aria-pressed="true"] { color: #f5c542; }
+.item .main { flex: 1; min-width: 0; text-align: left; padding: .7rem .25rem; }
+.item .name { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item .url { display: block; color: var(--muted); font-size: .8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item .badge { font-size: .7rem; font-weight: 600; color: var(--accent-text); background: var(--accent); border-radius: .25rem; padding: 0 .3rem; margin-left: .4rem; vertical-align: middle; }
+.item .move { display: flex; flex-direction: column; flex: none; width: 2.5rem; }
+.item .move button { flex: 1; font-size: .8rem; color: var(--muted); }
+.item .move button:disabled { opacity: .25; }
+.item .edit { width: 2.75rem; flex: none; color: var(--muted); font-size: 1.1rem; }
+
+/* Error icon */
+.icon { width: 4rem; height: 4rem; fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+#err-title { font-size: 1.25rem; }

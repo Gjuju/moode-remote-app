@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>moOde Audio</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+  <!-- Startup: nothing visible until the saved instances are read -->
+  <main id="screen-boot" class="screen" hidden></main>
+
+  <!-- Instances list (settings) -->
+  <main id="screen-list" class="screen" hidden>
+    <header class="bar">
+      <h1>moOde Audio</h1>
+      <button id="list-close" class="link" type="button" data-i18n="list.close" hidden>Close</button>
+    </header>
+    <ul id="list" class="list"></ul>
+    <p class="hint" data-i18n="list.hint">Tap an instance to connect to it. ★ = instance opened at startup.</p>
+    <button id="list-add" class="btn secondary" type="button" data-i18n="list.add">Add an instance</button>
+  </main>
+
+  <!-- Add / edit an instance -->
+  <main id="screen-form" class="screen" hidden>
+    <header class="bar">
+      <h1 id="form-title">moOde Audio</h1>
+    </header>
+    <form id="form" novalidate autocomplete="off">
+      <label for="f-name"><span data-i18n="form.name">Name</span> <span class="muted" data-i18n="form.optional">(optional)</span></label>
+      <input id="f-name" type="text" maxlength="40" placeholder="e.g. Living room" data-i18n-placeholder="form.namePlaceholder" enterkeyhint="next">
+
+      <label for="f-url" data-i18n="form.url">Address</label>
+      <input id="f-url" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false"
+             placeholder="http://moode.local" enterkeyhint="go" required>
+      <p id="f-error" class="error" role="alert" hidden></p>
+
+      <label id="f-primary-row" class="check" hidden>
+        <input id="f-primary" type="checkbox"> <span data-i18n="form.primary">Primary instance (opened at startup)</span>
+      </label>
+
+      <button class="btn" type="submit" data-i18n="form.save">Save</button>
+      <button id="f-cancel" class="btn secondary" type="button" data-i18n="form.cancel" hidden>Cancel</button>
+      <button id="f-delete" class="link danger" type="button" data-i18n="form.delete" hidden>Delete this instance</button>
+    </form>
+  </main>
+
+  <!-- Load error -->
+  <main id="screen-error" class="screen center" hidden>
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M2 8.8a15 15 0 0 1 4.2-2.6M9.6 5.2A15 15 0 0 1 22 8.8M5 12.5a10 10 0 0 1 4.3-2.3M15.6 10.6A10 10 0 0 1 19 12.5M8.5 16a5 5 0 0 1 7 0M12 20h.01M3 3l18 18"/>
+    </svg>
+    <h1 id="err-title"></h1>
+    <p id="err-text"></p>
+    <p id="err-detail" class="muted small"></p>
+    <button id="err-retry" class="btn" type="button" data-i18n="error.retry">Retry</button>
+    <button id="err-edit" class="btn secondary" type="button" data-i18n="error.edit">Edit URL</button>
+    <button id="err-list" class="link" type="button" data-i18n="error.others" hidden>Other instances</button>
+  </main>
+
+  <script src="js/capacitor.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/url.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

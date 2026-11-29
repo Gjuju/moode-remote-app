@@ -1,0 +1,24 @@
+{
+  "name": "moode-audio-remote",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Minimal WebView container for a moOde Audio installation (iOS & Android, Capacitor).",
+  "license": "MIT",
+  "scripts": {
+    "postinstall": "node -e \"require('fs').copyFileSync('node_modules/@capacitor/core/dist/capacitor.js','www/js/capacitor.js')\"",
+    "sync": "npm run postinstall && cap sync",
+    "open:android": "cap open android",
+    "open:ios": "cap open ios",
+    "test": "node test/url.test.js && node test/i18n.test.js"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.2",
+    "@capacitor/core": "8.6.2",
+    "@capacitor/ios": "8.6.2",
+    "@capacitor/preferences": "8.0.1",
+    "moode-webview": "file:./plugins/moode-webview"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.2"
+  }
+}

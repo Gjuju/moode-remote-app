@@ -1,0 +1,15 @@
+{
+  "name": "moode-webview",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local Capacitor plugin: native WebView dedicated to a moOde Audio instance.",
+  "license": "MIT",
+  "main": "index.js",
+  "capacitor": {
+    "ios": { "src": "ios" },
+    "android": { "src": "android" }
+  },
+  "peerDependencies": {
+    "@capacitor/core": ">=8.0.0"
+  }
+}

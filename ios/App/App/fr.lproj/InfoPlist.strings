@@ -1,0 +1,2 @@
+/* Affiché par iOS au premier accès au réseau local. */
+"NSLocalNetworkUsageDescription" = "moOde Audio se connecte à votre serveur moOde sur le réseau local.";

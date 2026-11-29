@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  moOde instances are user-defined (LAN IP, local DNS name, DynDNS...), so the hosts cannot be
+  listed in advance. Many local moOde installations only speak HTTP: cleartext is allowed.
+  TLS validation stays fully enabled. User-installed CAs are trusted so that moOde's
+  self-signed HTTPS certificate works once the user has installed it on the device.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

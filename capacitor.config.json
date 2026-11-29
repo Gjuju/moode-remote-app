@@ -1,0 +1,11 @@
+{
+  "appId": "org.moodeaudio.remote",
+  "appName": "moOde",
+  "webDir": "www",
+  "backgroundColor": "#202020",
+  "plugins": {
+    "SystemBars": {
+      "style": "DARK"
+    }
+  }
+}
