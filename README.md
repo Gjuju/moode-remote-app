@@ -66,10 +66,13 @@ English by default, French when the device's preferred language is French.
 While the moOde UI is displayed, the volume keys change **moOde's** volume instead of the phone's
 (`MainActivity.dispatchKeyEvent` → `MoodeWebViewPlugin.handleKeyEvent`):
 
-- the app presses moOde's own `#volumeup` / `#volumedn` buttons in the page, so moOde applies its
-  own logic (mute, maximum volume, multiroom receivers) and updates its UI immediately;
-- pages without these buttons (configuration pages) use the REST API `set_volume -up 1` / `-dn 1`;
-- holding a key repeats the step every 120 ms;
+- every step goes through moOde's REST API, `command/?cmd=set_volume -up N` / `-dn N`, on the
+  verified origin. moOde routes it to the right place (`vol.sh` for DAC / MPD / CamillaDSP, or the
+  active renderer when its volume is controllable), so the volume stays in sync between them.
+  (The UI's own +/- buttons use `playback.php?cmd=upd_volume`, which does not handle renderers.)
+- moOde's UI updates itself from moOde's own notifications;
+- holding a key repeats the step every 120 ms; steps pressed while a request is in flight are
+  grouped into the next request (`-up N`), so `vol.sh` calls never pile up;
 - on the local screens (instances, error) and when the app is in the background, the keys control
   the phone volume as usual.
 

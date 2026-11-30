@@ -68,7 +68,8 @@ import org.json.JSONObject;
  *          openInstance {url, name} (player tapped in moOde's Dashboard),
  *          verified {url, version} (server identified as moOde; version from X-Moode-Server-Ver),
  *          backButton {} (system Back while a local screen is displayed)
- * Native:  handleKeyEvent(KeyEvent), called by MainActivity: hardware volume keys -> moOde volume.
+ * Native:  handleKeyEvent(KeyEvent), called by MainActivity: hardware volume keys -> moOde volume
+ *          (REST API set_volume -up/-dn N).
  */
 @CapacitorPlugin(name = "MoodeWebView")
 public class MoodeWebViewPlugin extends Plugin {
@@ -186,24 +187,41 @@ public class MoodeWebViewPlugin extends Plugin {
         return volumeKeyHandled; // matching key-up
     }
 
+    /** Volume steps not sent yet (+ up, - down). Main thread only. */
+    private int pendingVolumeSteps = 0;
+    private boolean volumeRequestInFlight = false;
+
     /**
-     * Presses moOde's own +/- volume buttons (moOde then applies its logic: mute, max volume,
-     * multiroom receivers, UI update). Pages without these buttons use the REST API instead.
+     * Always goes through moOde's REST API (set_volume -up/-dn N): moOde then routes the change to
+     * the right place (DAC / MPD / CamillaDSP via vol.sh, or the active renderer), so the volume
+     * stays in sync across them. moOde's UI refreshes itself from its own notifications.
+     * Steps pressed while a request is in flight are grouped into the next request.
      */
     private void stepMoodeVolume(boolean up) {
-        String button = up ? "volumeup" : "volumedn";
-        String js = "(function(){var b=document.getElementById('" + button + "');if(!b)return false;b.click();return true;})()";
-        final String pageUrl = webView.getUrl();
-        webView.evaluateJavascript(js, result -> {
-            if (!"true".equals(result) && pageUrl != null) executor.execute(() -> sendRestVolume(pageUrl, up));
+        pendingVolumeSteps += up ? 1 : -1;
+        if (!volumeRequestInFlight) flushVolumeSteps();
+    }
+
+    private void flushVolumeSteps() {
+        String pageUrl = webView != null && webView.getUrl() != null ? webView.getUrl() : homeUrl;
+        if (pendingVolumeSteps == 0 || pageUrl == null) return;
+        final int steps = pendingVolumeSteps;
+        pendingVolumeSteps = 0;
+        volumeRequestInFlight = true;
+        executor.execute(() -> {
+            sendRestVolume(pageUrl, steps);
+            handler.post(() -> {
+                volumeRequestInFlight = false;
+                flushVolumeSteps();
+            });
         });
     }
 
-    /** moOde REST API: set_volume -up 1 / -dn 1, on the page's (verified) origin. */
-    private static void sendRestVolume(String pageUrl, boolean up) {
+    /** moOde REST API on the page's (verified) origin: set_volume -up N / -dn N. */
+    private static void sendRestVolume(String pageUrl, int steps) {
         HttpURLConnection c = null;
         try {
-            String cmd = URLEncoder.encode(up ? "set_volume -up 1" : "set_volume -dn 1", "UTF-8");
+            String cmd = URLEncoder.encode(steps > 0 ? "set_volume -up " + steps : "set_volume -dn " + (-steps), "UTF-8");
             c = (HttpURLConnection) new URL(new URL(pageUrl), "command/?cmd=" + cmd).openConnection();
             c.setConnectTimeout(VERIFY_TIMEOUT_MS);
             c.setReadTimeout(VERIFY_TIMEOUT_MS);
