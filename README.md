@@ -3,6 +3,8 @@
 A minimal iOS / Android app that displays the web UI of one or more
 [moOde Audio](https://moodeaudio.org) installations in a native WebView.
 
+Source: <https://github.com/Gjuju/moode-remote-app>
+
 The app contains **no audio logic**: the whole interface is moOde's own. It only stores the
 instance addresses, opens the primary instance at startup and shows an error screen when the
 server cannot be reached.
@@ -107,6 +109,9 @@ and the player is itself verified when the app switches to it.
 - Players listed in moOde's Dashboard: open **in the app** (instance switch).
 - A user-tapped link to another site, `target="_blank"`, `window.open()`: system browser.
   (moOde only uses these for external pages: tutorials, radio station home pages, MPD HTTP stream.)
+- **Web SSH** (m › Configure › System › Security › Web SSH › Open): system browser. It is a separate
+  service (Shellinabox, `http://<host>:4200`), so another origin than the moOde UI; it works there
+  exactly as without the app. The app needs neither HTTPS nor a certificate for it or for the UI.
 - `mailto:`, `tel:`…: matching system app.
 - Downloads: handed to the system browser (see *Limitations*).
 
@@ -233,6 +238,8 @@ Actually tested on Android **7.0** (API 24 emulator, WebView 69), **16** (API 36
 ## Setup
 
 ```bash
+git clone https://github.com/Gjuju/moode-remote-app.git
+cd moode-remote-app
 npm install        # dependencies, link to plugins/moode-webview, copies capacitor.js into www/js/
 npm run sync       # copies www/ into the native projects and registers the plugins
 npm test           # address validation tests

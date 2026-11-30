@@ -1,15 +1,29 @@
+# Dependencies
 node_modules/
-.DS_Store
-*.keystore
-*.jks
-keystore.properties
 
 # Copied from @capacitor/core by "npm install" (postinstall)
 www/js/capacitor.js
+
+# Release signing: never commit keys or their passwords
+*.keystore
+*.jks
+keystore.properties
 
 # Build outputs of the local Capacitor plugin (built as part of the Android app)
 plugins/moode-webview/android/build/
 plugins/moode-webview/android/.gradle/
 
-# Python
-__pycache__/
+# Swift Package Manager (iOS plugin and CapApp-SPM)
+.build/
+.swiftpm/
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS and editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
