@@ -308,7 +308,10 @@ removed an internal API it relies on). Decline IDE suggestions to upgrade the wr
    ./gradlew bundleRelease     # AAB for Google Play → app/build/outputs/bundle/release/
    ./gradlew assembleRelease   # signed APK          → app/build/outputs/apk/release/moode-remote-release.apk
    ```
-   Without `keystore.properties`, `assembleRelease` produces an unsigned APK.
+   Without `keystore.properties`, the release build is signed with the local **debug key**
+   (`~/.android/debug.keystore`): a prod build for your own devices, installable over a debug
+   build without losing data. Use your own key for anything you distribute: stores reject debug
+   signatures, and every update must be signed with the same key.
 
 Versioning: `versionCode` / `versionName` in `android/app/build.gradle`.
 

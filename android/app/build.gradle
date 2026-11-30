@@ -41,9 +41,9 @@ android {
         // prod: only a server identified as moOde is displayed
         release {
             resValue "bool", "moode_verify_server", "true"
-            if (keystorePropertiesFile.exists()) {
-                signingConfig signingConfigs.release
-            }
+            // Own key (keystore.properties) for distribution; otherwise the debug key, for local
+            // installs only (same key as the debug build: installs over it, data kept; not for stores)
+            signingConfig keystorePropertiesFile.exists() ? signingConfigs.release : signingConfigs.debug
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
