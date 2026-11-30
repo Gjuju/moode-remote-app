@@ -34,7 +34,17 @@
 
       <label for="f-url" data-i18n="form.url">Address</label>
       <input id="f-url" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false"
-             placeholder="http://moode.local" enterkeyhint="go" required>
+             placeholder="http://moode.local" enterkeyhint="next" required>
+
+      <label for="f-url2"><span data-i18n="form.url2">Second address</span> <span class="muted" data-i18n="form.optional">(optional)</span></label>
+      <input id="f-url2" type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false"
+             placeholder="http://192.168.1.21" enterkeyhint="go">
+      <p class="hint" data-i18n="form.url2Hint">Same player on another network interface (e.g. Ethernet and Wi-Fi). Used when the other address does not answer.</p>
+
+      <div id="f-step-row" class="field" hidden>
+        <label for="f-step" data-i18n="form.volumeStep">Volume step (volume keys)</label>
+        <input id="f-step" type="number" inputmode="numeric" min="1" max="10" step="1" value="1">
+      </div>
       <p id="f-error" class="error" role="alert" hidden></p>
 
       <label id="f-primary-row" class="check" hidden>

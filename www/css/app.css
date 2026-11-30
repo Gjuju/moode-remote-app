@@ -57,7 +57,7 @@ p { margin: 0; }
 /* Form */
 form { display: flex; flex-direction: column; gap: .5rem; }
 label { font-size: .9rem; color: var(--muted); margin-top: .5rem; }
-input[type="text"], input[type="url"] {
+input[type="text"], input[type="url"], input[type="number"] {
   width: 100%;
   font: inherit;
   font-size: 1rem; /* >= 16px: no zoom on iOS focus */
@@ -71,6 +71,8 @@ input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .check { display: flex; align-items: center; gap: .6rem; color: var(--text); font-size: .95rem; margin: .75rem 0 .25rem; }
 .check input { width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--accent); }
 .error { color: var(--danger); font-size: .9rem; }
+.field { display: flex; flex-direction: column; gap: .5rem; }
+#f-step { width: 6rem; }
 
 /* Buttons */
 .btn {

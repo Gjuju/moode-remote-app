@@ -64,13 +64,13 @@ import org.json.JSONObject;
  * server is ever displayed, and the WebView then stays locked on the verified host(s).
  * The dev (debug) build skips the moOde check: R.bool.moode_verify_server = false.
  *
- * JS API:  open({url}), show() -> {shown}, moveToBackground()
+ * JS API:  open({url, volumeStep}), show() -> {shown}, moveToBackground()
  * Events:  loadError {kind, code, message, status, url}, settingsRequested {},
  *          openInstance {url, name} (player tapped in moOde's Dashboard),
  *          verified {url, version} (server identified as moOde; version from X-Moode-Server-Ver),
  *          backButton {} (system Back while a local screen is displayed)
  * Native:  handleKeyEvent(KeyEvent), called by MainActivity: hardware volume keys -> moOde volume
- *          (REST API set_volume -up/-dn N).
+ *          (REST API set_volume -up/-dn N, N = volumeStep per press, 1 to 10).
  */
 @CapacitorPlugin(name = "MoodeWebView")
 public class MoodeWebViewPlugin extends Plugin {
@@ -188,7 +188,10 @@ public class MoodeWebViewPlugin extends Plugin {
         return volumeKeyHandled; // matching key-up
     }
 
-    /** Volume steps not sent yet (+ up, - down). Main thread only. */
+    /** Volume change per key press (set_volume -up/-dn N), set per instance by open({volumeStep}). */
+    static final int MAX_VOLUME_STEP = 10;
+    private int volumeStep = 1;
+    /** Volume change not sent yet (+ up, - down). Main thread only. */
     private int pendingVolumeSteps = 0;
     private boolean volumeRequestInFlight = false;
 
@@ -199,7 +202,7 @@ public class MoodeWebViewPlugin extends Plugin {
      * Steps pressed while a request is in flight are grouped into the next request.
      */
     private void stepMoodeVolume(boolean up) {
-        pendingVolumeSteps += up ? 1 : -1;
+        pendingVolumeSteps += up ? volumeStep : -volumeStep;
         if (!volumeRequestInFlight) flushVolumeSteps();
     }
 
@@ -270,9 +273,13 @@ public class MoodeWebViewPlugin extends Plugin {
             call.reject("Invalid URL");
             return;
         }
+        Integer step = call.getInt("volumeStep", 1);
+        final int stepForInstance = Math.max(1, Math.min(MAX_VOLUME_STEP, step == null ? 1 : step));
         getBridge()
             .executeOnMainThread(() -> {
                 ensureViews();
+                volumeStep = stepForInstance;
+                pendingVolumeSteps = 0; // nothing pending may reach the newly opened instance
                 if (homeUrl != null && !homeUrl.equals(url)) {
                     clearHistoryPending = true; // switching instance: drop the previous history
                 }

@@ -27,6 +27,8 @@
   /** Form context: edited instance id (null = new) and where "Annuler" goes back to. */
   var form = { id: null, from: null };
   var lastError = null;
+  /** Connection in progress: addresses of the instance in the order tried, and the current one. */
+  var attempt = null;
 
   var $ = function (id) { return document.getElementById(id); };
 
@@ -73,6 +75,17 @@
     try { return new URL(item.url).host; } catch (e) { return item.url; }
   }
 
+  /** Addresses of an instance: its address, then its optional second one (e.g. Ethernet + Wi-Fi). */
+  function addresses(item) {
+    return item.url2 ? [item.url, item.url2] : [item.url];
+  }
+
+  /** Volume change per volume key press (moOde set_volume -up/-dn N), 1 to 10. */
+  function volumeStep(item) {
+    var n = Number(item && item.volumeStep);
+    return n >= 1 && n <= 10 ? Math.floor(n) : 1;
+  }
+
   function newId() {
     return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   }
@@ -92,9 +105,18 @@
     if (!item) return showList(null);
     currentId = id;
     lastError = null;
+    // The address that worked last time first, then the other one.
+    var urls = addresses(item);
+    if (item.url2 && item.lastUrl === item.url2) urls.reverse();
+    attempt = { id: id, urls: urls, index: 0 };
     show('boot');
-    return MoodeWebView.open({ url: item.url }).catch(function (err) {
-      onLoadError({ kind: 'network', code: 0, message: String(err && err.message || err), status: 0, url: item.url });
+    return openAttempt();
+  }
+
+  function openAttempt() {
+    var url = attempt.urls[attempt.index];
+    return MoodeWebView.open({ url: url, volumeStep: volumeStep(find(attempt.id)) }).catch(function (err) {
+      onLoadError({ kind: 'network', code: 0, message: String(err && err.message || err), status: 0, url: url });
     });
   }
 
@@ -131,7 +153,7 @@
       }
       var url = document.createElement('span');
       url.className = 'url';
-      url.textContent = item.version ? item.url + ' · moOde ' + item.version : item.url;
+      url.textContent = addresses(item).join(' / ') + (item.version ? ' · moOde ' + item.version : '');
       main.appendChild(name);
       main.appendChild(url);
 
@@ -198,6 +220,9 @@
     $('form-title').textContent = item ? t('form.titleEdit') : store.items.length ? t('form.titleNew') : 'moOde Audio';
     $('f-name').value = item ? item.name || '' : '';
     $('f-url').value = item ? item.url : '';
+    $('f-url2').value = item ? item.url2 || '' : '';
+    $('f-step').value = String(volumeStep(item));
+    $('f-step-row').hidden = Capacitor.getPlatform() !== 'android'; // volume keys: Android only
     $('f-error').hidden = true;
 
     var others = store.items.length - (item ? 1 : 0);
@@ -214,10 +239,27 @@
   function submitForm(event) {
     event.preventDefault();
     var result = normalizeUrl($('f-url').value);
-    if (result.error) return formError(t('url.error.' + result.error));
+    if (result.error) return formError(t('url.error.' + result.error), 'f-url');
 
-    var duplicate = store.items.some(function (i) { return i.url === result.url && i.id !== form.id; });
-    if (duplicate) return formError(t('form.duplicate'));
+    var url2 = '';
+    if ($('f-url2').value.trim()) {
+      var result2 = normalizeUrl($('f-url2').value);
+      if (result2.error) return formError(t('url.error.' + result2.error), 'f-url2');
+      url2 = result2.url;
+      if (url2 === result.url) return formError(t('form.sameAddresses'), 'f-url2');
+    }
+
+    var step = null; // unchanged where the field is not shown
+    if (!$('f-step-row').hidden) {
+      step = Number($('f-step').value);
+      if (!(step >= 1 && step <= 10 && Math.floor(step) === step)) return formError(t('form.volumeStepError'), 'f-step');
+    }
+
+    var taken = function (url) {
+      return store.items.some(function (i) { return i.id !== form.id && addresses(i).indexOf(url) >= 0; });
+    };
+    if (taken(result.url)) return formError(t('form.duplicate'), 'f-url');
+    if (url2 && taken(url2)) return formError(t('form.duplicate'), 'f-url2');
 
     var name = $('f-name').value.trim();
     var item = form.id ? find(form.id) : null;
@@ -229,6 +271,13 @@
       item = { id: newId(), name: name, url: result.url };
       store.items.push(item);
     }
+    if (url2) item.url2 = url2;
+    else delete item.url2;
+    if (addresses(item).indexOf(item.lastUrl) < 0) delete item.lastUrl;
+    if (step !== null) {
+      if (step === 1) delete item.volumeStep; // default
+      else item.volumeStep = step;
+    }
     if ($('f-primary').checked || !find(store.primaryId)) store.primaryId = item.id;
 
     // Saved only once validated; then the instance is opened directly.
@@ -238,10 +287,10 @@
     }, alertError);
   }
 
-  function formError(message) {
+  function formError(message, fieldId) {
     $('f-error').textContent = message;
     $('f-error').hidden = false;
-    $('f-url').focus();
+    $(fieldId || 'f-url').focus();
   }
 
   function cancelForm() {
@@ -264,7 +313,15 @@
   // --- error
 
   function onLoadError(error) {
-    lastError = error || {};
+    error = error || {};
+    // This address does not answer (or answers but is not moOde, e.g. an IP reassigned by DHCP):
+    // try the instance's other address. A 5xx means the player was reached: no point.
+    if (attempt && attempt.id === currentId && error.kind !== 'http' && attempt.index + 1 < attempt.urls.length) {
+      attempt.index++;
+      return openAttempt();
+    }
+    attempt = null;
+    lastError = error;
     showError();
   }
 
@@ -287,7 +344,7 @@
     $('err-title').textContent = title;
     $('err-text').textContent = text;
 
-    var detail = item ? displayName(item) + ' — ' + item.url : e.url || '';
+    var detail = item ? displayName(item) + ' — ' + addresses(item).join(' / ') : e.url || '';
     if (e.kind !== 'http' && e.kind !== 'notmoode' && e.message) detail += ' (' + e.message + ')';
     $('err-detail').textContent = detail;
     $('err-list').hidden = store.items.length < 2;
@@ -296,14 +353,26 @@
 
   // ------------------------------------------------------------------ moOde version
 
-  /** The current instance was identified as moOde: remember its version (X-Moode-Server-Ver). */
+  /**
+   * The current instance was identified as moOde on one of its addresses: remember that address
+   * (tried first next time) and the moOde version (X-Moode-Server-Ver).
+   */
   function onVerified(event) {
     var item = find(currentId);
-    if (!item || !event || event.url !== item.url) return;
+    if (!item || !event || addresses(item).indexOf(event.url) < 0) return;
+    attempt = null; // connected: later errors are shown, not retried on the other address
     var version = String(event.version || '');
-    if ((item.version || '') === version) return;
-    if (version) item.version = version;
-    else delete item.version; // moOde without the version header: unknown
+    var changed = false;
+    if (item.url2 && item.lastUrl !== event.url) {
+      item.lastUrl = event.url;
+      changed = true;
+    }
+    if ((item.version || '') !== version) {
+      if (version) item.version = version;
+      else delete item.version; // moOde without the version header: unknown
+      changed = true;
+    }
+    if (!changed) return;
     save().then(function () { if (screen === 'list') renderList(); }, function (err) { console.error(err); });
   }
 
@@ -326,11 +395,12 @@
   }
 
   function sameDevice(item, target, name) {
-    var host;
-    try { host = new URL(item.url).hostname.toLowerCase(); } catch (e) { return false; }
-    if (host === target.hostname.toLowerCase()) return true;
     var n = name.toLowerCase();
-    return !!n && (host === n || host === n + '.local');
+    return addresses(item).some(function (url) {
+      var host;
+      try { host = new URL(url).hostname.toLowerCase(); } catch (e) { return false; }
+      return host === target.hostname.toLowerCase() || (!!n && (host === n || host === n + '.local'));
+    });
   }
 
   // ------------------------------------------------------------------ system Back (Android)

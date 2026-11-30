@@ -12,7 +12,8 @@ import Capacitor
 /// stays locked on the verified host(s).
 /// The dev (Debug) build skips the moOde check: Info.plist MoodeVerifyServer = $(MOODE_VERIFY_SERVER) = NO.
 ///
-/// JS API:  open({url}), show() -> {shown}, moveToBackground() (no-op on iOS)
+/// JS API:  open({url, volumeStep}), show() -> {shown}, moveToBackground() (no-op on iOS)
+///          volumeStep is ignored: no volume key handling on iOS.
 /// Events:  loadError {kind, code, message, status, url}, settingsRequested {},
 ///          openInstance {url, name} (player tapped in moOde's Dashboard),
 ///          verified {url, version} (server identified as moOde; version from X-Moode-Server-Ver)

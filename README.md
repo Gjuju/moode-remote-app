@@ -19,14 +19,15 @@ server cannot be reached.
 
 | Situation | Behaviour |
 |---|---|
-| First launch | "moOde Audio" screen: name (optional), address, **Save** |
+| First launch | "moOde Audio" screen: name (optional), address, second address (optional), volume step (Android only, hidden on iOS), **Save** |
 | Next launches | Direct connection to the **primary** instance (★) |
 | moOde "m" menu › **Instances (app)** | Instance list: connect, ★ set primary, ▲▼ reorder, ✎ edit/delete, add. Each instance shows its moOde version (from `X-Moode-Server-Ver`, updated at each connection) |
 | moOde "m" menu › **Dashboard** › a player | The app switches to that player (added to the list if it is not saved yet) |
 | Save (add / edit) | Stored **only after the address is validated**, then the instance is opened |
+| Two addresses (e.g. Ethernet + Wi-Fi) | The address that worked last is tried first; if it fails (unreachable, timeout, TLS error, not moOde), the other one is tried |
 | Server unreachable | Error screen: **Retry**, **Edit URL**, plus **Other instances** when there are several |
 | Android Back | WebView history; otherwise the app goes to the background (moOde UI is kept) |
-| Android volume keys | While the moOde UI is displayed: moOde's volume (±1 per press, repeated while held). Elsewhere: phone volume as usual |
+| Android volume keys | While the moOde UI is displayed: moOde's volume (± the instance's volume step per press, 1 by default, repeated while held). Elsewhere: phone volume as usual |
 
 Only one instance is connected at a time. Switching instance replaces the displayed page and
 clears the previous instance's navigation history.
@@ -36,7 +37,12 @@ clears the previous instance's navigation history.
 - `http://` is added when no scheme is given (`moode.local` → `http://moode.local/`).
 - Accepted: `http` and `https`, IPv4, `[IPv6]`, local names (`moode`, `moode.local`), domain /
   DynDNS names, optional port and path.
-- Rejected: other schemes, spaces, invalid host names, credentials in the URL, duplicates.
+- Rejected: other schemes, spaces, invalid host names, credentials in the URL, duplicates
+  (an address already used by another instance, or the same address twice).
+- **Second address** (optional): the same player on another network interface, typically
+  Ethernet and Wi-Fi. A 5xx answer does not switch to the other address: the player was reached.
+  Each address is verified on its own (*Only moOde is displayed*), and the WebView is locked on the
+  one that was opened.
 
 ### Error handling
 
@@ -68,6 +74,8 @@ English by default, French when the device's preferred language is French.
 While the moOde UI is displayed, the volume keys change **moOde's** volume instead of the phone's
 (`MainActivity.dispatchKeyEvent` → `MoodeWebViewPlugin.handleKeyEvent`):
 
+- each press changes the volume by the instance's **volume step** (1 to 10, default 1, set in the
+  instance form);
 - every step goes through moOde's REST API, `command/?cmd=set_volume -up N` / `-dn N`, on the
   verified origin. moOde routes it to the right place (`vol.sh` for DAC / MPD / CamillaDSP, or the
   active renderer when its volume is controllable), so the volume stays in sync between them.
@@ -166,10 +174,12 @@ or the storyboard.
 A single Capacitor Preferences key, `moode.instances`:
 
 ```json
-{ "items": [ { "id": "…", "name": "Living room", "url": "http://moode.local/", "version": "10.3.8" } ], "primaryId": "…" }
+{ "items": [ { "id": "…", "name": "Living room", "url": "http://192.168.1.20/", "url2": "http://192.168.1.21/",
+                "lastUrl": "http://192.168.1.21/", "volumeStep": 2, "version": "10.3.8" } ], "primaryId": "…" }
 ```
 
-Array order is display order. `version` is the moOde release reported by the server at the last
+Array order is display order. `url2` (second address), `lastUrl` (the address that worked
+last, tried first) and `volumeStep` (absent = 1) are optional. `version` is the moOde release reported by the server at the last
 connection (absent for moOde versions without `X-Moode-Server-Ver`, and cleared when the address changes).
 There is always exactly one primary instance when the list is not
 empty (if it is deleted, the first instance in the list becomes primary).
@@ -393,3 +403,6 @@ the iOS build (needs macOS/Xcode), `.local` mDNS resolution, DynDNS and HTTPS ag
 8. **Edit URL** → form of the failing instance.
 9–12. LAN IP, `.local` name, DynDNS, HTTP and HTTPS.
 13. Several instances: ★ primary, ▲▼ order, connecting to another instance from the list.
+14. Instance with two addresses, the one that worked last unreachable → the other one opens, and
+    is tried first at the next connection.
+15. Volume step set to N (Android) → each volume key press changes moOde's volume by N.
