@@ -82,7 +82,8 @@ iOS has no public API to intercept the volume buttons, so this is Android only.
 
 ### Only moOde is displayed
 
-Before an instance is shown, the app checks that the server really is moOde:
+Before an instance is shown, the **prod (release) build** checks that the server really is moOde
+(the dev build skips this check, see *Build environments*):
 
 1. **`X-Moode-Server: moOde` HTTP header**, sent by moOde's nginx with every response, together
    with `X-Moode-Server-Ver` (moOde release, e.g. `10.3.8`). Provided by moOde builds that include
@@ -249,6 +250,28 @@ Run `npm run sync` again after any change to `www/`, `capacitor.config.json` or 
 
 Without a bundler, the local page loads `@capacitor/core`'s browser build (`www/js/capacitor.js`):
 the native bridge alone does not provide `Capacitor.registerPlugin()`.
+
+### Build environments: dev and prod
+
+The build type selects the environment; nothing else differs between them.
+
+| | dev | prod |
+|---|---|---|
+| Android | `assembleDebug` (`moode-remote.apk`) | `assembleRelease` / `bundleRelease` |
+| iOS (Xcode configuration) | Debug (Run) | Release (Archive) |
+| moOde check (*Only moOde is displayed*) | **skipped**: any server reached opens (fake or development server) | `X-Moode-Server` header, else REST fallback |
+
+Everything else is identical: redirects are followed and the WebView stays locked on the loaded
+origin(s), errors (network, timeout, TLS, 5xx) are reported the same way, and the version shown
+in the list still comes from `X-Moode-Server-Ver` when the server sends it.
+
+Where it is set:
+- Android: `resValue "bool", "moode_verify_server"` per build type in `android/app/build.gradle`
+  (the plugin's default, `plugins/moode-webview/android/src/main/res/values/moode_config.xml`, is `true`).
+- iOS: build setting `MOODE_VERIFY_SERVER` (`NO` in Debug, `YES` in Release) of the App target,
+  passed to the plugin through `MoodeVerifyServer` in `Info.plist`. A missing or other value keeps the check.
+
+Never distribute a dev build: it displays any web server.
 
 ## Android
 

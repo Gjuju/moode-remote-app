@@ -62,6 +62,7 @@ import org.json.JSONObject;
  *
  * Before anything is loaded, the server is checked natively (see verifyServer): only a moOde
  * server is ever displayed, and the WebView then stays locked on the verified host(s).
+ * The dev (debug) build skips the moOde check: R.bool.moode_verify_server = false.
  *
  * JS API:  open({url}), show() -> {shown}, moveToBackground()
  * Events:  loadError {kind, code, message, status, url}, settingsRequested {},
@@ -287,8 +288,9 @@ public class MoodeWebViewPlugin extends Plugin {
                 allowedHosts.clear();
                 // Check that the server is moOde before loading anything in the WebView.
                 final int gen = ++generation;
+                final boolean verify = getContext().getResources().getBoolean(R.bool.moode_verify_server);
                 executor.execute(() -> {
-                    Verification result = verifyServer(url);
+                    Verification result = verifyServer(url, verify);
                     handler.post(() -> onVerified(gen, url, result));
                 });
                 call.resolve();
@@ -453,9 +455,10 @@ public class MoodeWebViewPlugin extends Plugin {
     /**
      * Runs on a background thread. Follows redirects (HTTP -> HTTPS, DynDNS...), then identifies
      * moOde by its X-Moode-Server header or, for versions without it, by its REST API.
+     * verify = false (dev build, R.bool.moode_verify_server): any server is accepted once reached.
      * Uses the app's network security config (cleartext allowed, user CAs trusted, TLS validated).
      */
-    static Verification verifyServer(String url) {
+    static Verification verifyServer(String url, boolean verify) {
         Verification v = new Verification();
         try {
             URL current = new URL(url);
@@ -476,14 +479,16 @@ public class MoodeWebViewPlugin extends Plugin {
                         continue;
                     }
                     v.finalUrl = current.toString();
+                    String version = c.getHeaderField(MOODE_VERSION_HEADER);
+                    if (version != null) v.version = version.trim();
                     if (c.getHeaderField(MOODE_HEADER) != null) {
                         v.kind = "moode";
-                        String version = c.getHeaderField(MOODE_VERSION_HEADER);
-                        if (version != null) v.version = version.trim();
                     } else if (status >= 500) {
                         v.kind = "http";
                         v.status = status;
                         v.message = String.valueOf(c.getResponseMessage());
+                    } else if (!verify) {
+                        v.kind = "moode"; // dev build: not checked
                     } else {
                         v.kind = probeRestApi(current) ? "moode" : "notmoode";
                     }

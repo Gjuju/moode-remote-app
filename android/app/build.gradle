@@ -34,7 +34,13 @@ android {
         }
     }
     buildTypes {
+        // dev: any server opens, without checking it is moOde (fake / development servers)
+        debug {
+            resValue "bool", "moode_verify_server", "false"
+        }
+        // prod: only a server identified as moOde is displayed
         release {
+            resValue "bool", "moode_verify_server", "true"
             if (keystorePropertiesFile.exists()) {
                 signingConfig signingConfigs.release
             }

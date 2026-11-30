@@ -10,6 +10,7 @@ import Capacitor
 /// Only a moOde server is ever displayed: the main response must carry moOde's X-Moode-Server
 /// header (or, for versions without it, the page must answer moOde's REST API). The WebView then
 /// stays locked on the verified host(s).
+/// The dev (Debug) build skips the moOde check: Info.plist MoodeVerifyServer = $(MOODE_VERIFY_SERVER) = NO.
 ///
 /// JS API:  open({url}), show() -> {shown}, moveToBackground() (no-op on iOS)
 /// Events:  loadError {kind, code, message, status, url}, settingsRequested {},
@@ -51,6 +52,10 @@ public class MoodeWebViewPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelega
     private let moodeVersionHeader = "X-Moode-Server-Ver"
     /// Origins ("host:port") of the verified moOde server (configured URL + the URLs it redirected to).
     private var allowedHosts = Set<String>()
+    /// Only display a server identified as moOde. False in the dev build only (MoodeVerifyServer = NO);
+    /// any other value, or a missing key, keeps the check.
+    private let verifyServer = (Bundle.main.object(forInfoDictionaryKey: "MoodeVerifyServer") as? String)?
+        .uppercased() != "NO"
     /// The current instance was identified as moOde.
     private var isVerified = false
     /// No moOde header: the REST API is checked once the page is loaded (still hidden).
@@ -437,7 +442,7 @@ public class MoodeWebViewPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelega
         }
         if !isVerified, let http = http { // only HTTP responses (not the blank page loaded after an error)
             if let origin = Self.origin(http.url) { allowedHosts.insert(origin) }
-            if http.value(forHTTPHeaderField: moodeHeader) != nil {
+            if http.value(forHTTPHeaderField: moodeHeader) != nil || !verifyServer { // dev build: not checked
                 isVerified = true
                 notifyVerified(version: http.value(forHTTPHeaderField: moodeVersionHeader) ?? "")
             } else {

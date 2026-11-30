@@ -22,6 +22,9 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<!-- dev (Debug): NO, any server opens; prod (Release): YES, only moOde. Build setting MOODE_VERIFY_SERVER. -->
+	<key>MoodeVerifyServer</key>
+	<string>$(MOODE_VERIFY_SERVER)</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<!-- moOde instances are user-defined and often HTTP-only on the LAN.

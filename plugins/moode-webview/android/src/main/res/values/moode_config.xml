@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        Only display a server identified as moOde (X-Moode-Server header, else REST API).
+        Default true (prod). The app's debug build overrides it to false (dev): any server opens.
+    -->
+    <bool name="moode_verify_server">true</bool>
+</resources>
