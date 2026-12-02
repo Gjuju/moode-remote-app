@@ -11,6 +11,7 @@ import android.os.Looper;
 import android.os.Message;
 import android.os.SystemClock;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -33,6 +34,7 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -69,6 +71,8 @@ import org.json.JSONObject;
  *          openInstance {url, name} (player tapped in moOde's Dashboard),
  *          verified {url, version} (server identified as moOde; version from X-Moode-Server-Ver),
  *          backButton {} (system Back while a local screen is displayed)
+ * Pull-to-refresh reloads the current moOde page, only when the touched content is at its top.
+ * Pause/resume are forwarded to the WebView (the page gets visibilitychange).
  * Native:  handleKeyEvent(KeyEvent), called by MainActivity: hardware volume keys -> moOde volume
  *          (REST API set_volume -up/-dn N, N = volumeStep per press, 1 to 10).
  */
@@ -84,6 +88,7 @@ public class MoodeWebViewPlugin extends Plugin {
     private final Runnable timeoutTask = this::onLoadTimeout;
 
     private FrameLayout container;
+    private PullLayout pull;
     private WebView webView;
     private ProgressBar spinner;
     /** Fallback access to the instance list, only shown when moOde's menu cannot be extended. */
@@ -330,6 +335,15 @@ public class MoodeWebViewPlugin extends Plugin {
     @Override
     protected void handleOnPause() {
         CookieManager.getInstance().flush();
+        // The page gets visibilitychange -> hidden (moOde stops its UI timers)...
+        if (webView != null) webView.onPause();
+    }
+
+    @Override
+    protected void handleOnResume() {
+        // ...and visible again on return: moOde resyncs itself (scripts-panels.js visChange()).
+        // No automatic reload: slow, and it would lose the position in the library.
+        if (webView != null) webView.onResume();
     }
 
     @Override
@@ -381,7 +395,14 @@ public class MoodeWebViewPlugin extends Plugin {
         // Downloads (backups, logs, certificate...) are delegated to the system browser.
         webView.setDownloadListener((url, userAgent, contentDisposition, mimeType, length) -> openExternal(Uri.parse(url)));
 
-        container.addView(webView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        pull = new PullLayout(getContext());
+        pull.setColorSchemeColors(Color.WHITE);
+        pull.setProgressBackgroundColorSchemeColor(Color.rgb(64, 64, 64));
+        pull.setOnChildScrollUpCallback((parent, child) -> !pull.downPhase && !pullAllowed);
+        pull.setOnRefreshListener(this::reloadPage);
+        pull.addView(webView, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        webView.setOnTouchListener(this::onWebViewTouch);
+        container.addView(pull, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         spinner = new ProgressBar(getContext());
         spinner.setIndeterminate(true);
@@ -405,6 +426,90 @@ public class MoodeWebViewPlugin extends Plugin {
         ViewGroup root = getActivity().findViewById(android.R.id.content);
         root.addView(container, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         ViewCompat.requestApplyInsets(container);
+    }
+
+    // ------------------------------------------------------------------ pull-to-refresh
+
+    /**
+     * Run at each touch-down on the moOde page, at the touched point (CSS pixels): true when a pull
+     * down there may reload the page, as in a browser. moOde scrolls its views inside their own
+     * containers (library, queue, Configure pages), so the document alone is not enough: the page and
+     * every scrolled container under the finger must be at their top. Never on controls that are
+     * dragged (volume / time knobs, sliders, form fields). Keep in sync with the iOS plugin.
+     */
+    private static final String PULL_GUARD_JS = """
+        (function (x, y) {
+          var root = document.scrollingElement;
+          if (root && root.scrollTop > 0) return false;
+          for (var el = document.elementFromPoint(x, y); el && el.nodeType === 1; el = el.parentElement) {
+            if (el.scrollTop > 0) return false;
+            if (/^(INPUT|SELECT|TEXTAREA|CANVAS|VIDEO|AUDIO)$/.test(el.tagName) || el.isContentEditable) return false;
+            var name = el.id + ' ' + (typeof el.className === 'string' ? el.className : '');
+            if (/knob|slider/i.test(name)) return false;
+          }
+          return true;
+        })(%.1f, %.1f)""";
+
+    /** A pull may start for the current touch (answer of PULL_GUARD_JS). */
+    private boolean pullAllowed = false;
+    /** Incremented at each touch-down: a late answer for an earlier touch is ignored. */
+    private int pullTouch = 0;
+
+    /**
+     * SwipeRefreshLayout only starts tracking a gesture when the child cannot scroll up at
+     * touch-down, before the page has answered: it is let through at touch-down (downPhase), and
+     * the pull itself only starts once pullAllowed is true.
+     */
+    static final class PullLayout extends SwipeRefreshLayout {
+        boolean downPhase = false;
+
+        PullLayout(android.content.Context context) {
+            super(context);
+        }
+
+        @Override
+        public boolean onInterceptTouchEvent(MotionEvent ev) {
+            downPhase = ev.getActionMasked() == MotionEvent.ACTION_DOWN;
+            try {
+                return super.onInterceptTouchEvent(ev);
+            } finally {
+                downPhase = false;
+            }
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private boolean onWebViewTouch(View v, MotionEvent ev) {
+        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            pullAllowed = false;
+            final int touch = ++pullTouch;
+            if (hasContent && !errorReported && !pull.isRefreshing()) {
+                float density = getContext().getResources().getDisplayMetrics().density;
+                String js = String.format(Locale.ROOT, PULL_GUARD_JS, ev.getX() / density, ev.getY() / density);
+                webView.evaluateJavascript(js, result -> {
+                    if (touch == pullTouch) pullAllowed = "true".equals(result);
+                });
+            }
+        }
+        return false; // the page always gets the touch
+    }
+
+    /** Pull-to-refresh: reloads the current page of the instance (same verified origin, same lock). */
+    private void reloadPage() {
+        pullAllowed = false;
+        String url = webView == null ? null : webView.getUrl();
+        if (url == null || !hasContent || !isInternal(Uri.parse(url))) {
+            pull.setRefreshing(false);
+            return;
+        }
+        startNavigation();
+        // A GET of the current address, not reload(): a page displayed after a form submission
+        // (Configure pages) must not post the form again.
+        webView.loadUrl(url);
+    }
+
+    private void stopRefreshing() {
+        if (pull != null) pull.setRefreshing(false);
     }
 
     private void setVisible(boolean show) {
@@ -579,6 +684,7 @@ public class MoodeWebViewPlugin extends Plugin {
         errorReported = true;
         hasContent = false;
         handler.removeCallbacks(timeoutTask);
+        stopRefreshing();
         spinner.setVisibility(View.GONE);
         setVisible(false);
         JSObject data = new JSObject();
@@ -662,6 +768,7 @@ public class MoodeWebViewPlugin extends Plugin {
         @Override
         public void onPageCommitVisible(WebView view, String url) {
             handler.removeCallbacks(timeoutTask);
+            stopRefreshing();
             spinner.setVisibility(View.GONE);
             if (!errorReported) {
                 hasContent = true;
@@ -672,6 +779,7 @@ public class MoodeWebViewPlugin extends Plugin {
         @Override
         public void onPageFinished(WebView view, String url) {
             handler.removeCallbacks(timeoutTask);
+            stopRefreshing();
             spinner.setVisibility(View.GONE);
             if (clearHistoryPending && !errorReported) {
                 clearHistoryPending = false;
@@ -721,6 +829,7 @@ public class MoodeWebViewPlugin extends Plugin {
             webView.destroy();
             webView = null;
             container = null;
+            pull = null;
             spinner = null;
             visible = false;
             hasContent = false;

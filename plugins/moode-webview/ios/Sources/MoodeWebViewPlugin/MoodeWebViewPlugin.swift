@@ -14,6 +14,8 @@ import Capacitor
 ///
 /// JS API:  open({url, volumeStep}), show() -> {shown}, moveToBackground() (no-op on iOS)
 ///          volumeStep is ignored: no volume key handling on iOS.
+/// Pull-to-refresh reloads the current moOde page, only when the touched content is at its top.
+/// Background/foreground: WKWebView itself fires visibilitychange on the page (moOde resyncs then).
 /// Events:  loadError {kind, code, message, status, url}, settingsRequested {},
 ///          openInstance {url, name} (player tapped in moOde's Dashboard),
 ///          verified {url, version} (server identified as moOde; version from X-Moode-Server-Ver)
@@ -61,6 +63,27 @@ public class MoodeWebViewPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelega
     private var isVerified = false
     /// No moOde header: the REST API is checked once the page is loaded (still hidden).
     private var needsProbe = false
+
+    /// A pull may start for the current drag (answer of pullGuardJS at the touched point).
+    private var pullAllowed = false
+    /// Incremented at each drag start: a late answer for an earlier drag is ignored.
+    private var pullTouch = 0
+
+    /// Run when a drag starts on the moOde page, at the touched point (CSS pixels = points): true when
+    /// a pull down there may reload the page, as in a browser. moOde scrolls its views inside their own
+    /// containers, so the page and every scrolled container under the finger must be at their top;
+    /// never on dragged controls (knobs, sliders, form fields). Keep in sync with the Android plugin.
+    private static let pullGuardJS = """
+        var root = document.scrollingElement;
+        if (root && root.scrollTop > 0) return false;
+        for (var el = document.elementFromPoint(x, y); el && el.nodeType === 1; el = el.parentElement) {
+          if (el.scrollTop > 0) return false;
+          if (/^(INPUT|SELECT|TEXTAREA|CANVAS|VIDEO|AUDIO)$/.test(el.tagName) || el.isContentEditable) return false;
+          var name = el.id + ' ' + (typeof el.className === 'string' ? el.className : '');
+          if (/knob|slider/i.test(name)) return false;
+        }
+        return true;
+        """
 
     /// Fallback check for moOde versions without the header. Runs in an isolated JS world,
     /// so the page cannot tamper with fetch(). Keep the path in sync with the Android plugin.
@@ -241,6 +264,14 @@ public class MoodeWebViewPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelega
         web.scrollView.contentInsetAdjustmentBehavior = .never
         web.translatesAutoresizingMaskIntoConstraints = false
 
+        // Pull-to-refresh, guarded by pullGuardJS (see onPan / onPullToRefresh).
+        let refresh = UIRefreshControl()
+        refresh.tintColor = .lightGray
+        refresh.addTarget(self, action: #selector(onPullToRefresh(_:)), for: .valueChanged)
+        web.scrollView.refreshControl = refresh
+        web.scrollView.alwaysBounceVertical = true
+        web.scrollView.panGestureRecognizer.addTarget(self, action: #selector(onPan(_:)))
+
         container.insertSubview(web, at: 0)
         NSLayoutConstraint.activate([
             web.topAnchor.constraint(equalTo: container.topAnchor),
@@ -255,6 +286,40 @@ public class MoodeWebViewPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelega
         guard let container = container else { return }
         container.isHidden = !visible
         if visible { container.superview?.bringSubviewToFront(container) }
+    }
+
+    // MARK: - Pull-to-refresh
+
+    @objc private func onPan(_ gesture: UIPanGestureRecognizer) {
+        guard gesture.state == .began, let web = webView, gesture.view === web.scrollView else { return }
+        pullAllowed = false
+        pullTouch += 1
+        let touch = pullTouch
+        guard hasContent, !errorReported else { return }
+        // Where the finger went down (the pan begins after a few points of movement).
+        let point = gesture.location(in: web)
+        let moved = gesture.translation(in: web)
+        let start = ["x": Double(point.x - moved.x), "y": Double(point.y - moved.y)]
+        web.callAsyncJavaScript(Self.pullGuardJS, arguments: start, in: nil, in: .defaultClient) { [weak self] result in
+            guard let self = self, touch == self.pullTouch else { return }
+            if case .success(let value) = result { self.pullAllowed = (value as? Bool) == true }
+        }
+    }
+
+    /// Reloads the current page of the instance (same verified origin, same lock), when allowed.
+    @objc private func onPullToRefresh(_ control: UIRefreshControl) {
+        guard pullAllowed, hasContent, let web = webView, let url = web.url, isInternal(url) else {
+            control.endRefreshing()
+            return
+        }
+        pullAllowed = false
+        // A GET of the current address, not reload(): a page displayed after a form submission
+        // (Configure pages) must not post the form again.
+        web.load(URLRequest(url: url))
+    }
+
+    private func stopRefreshing() {
+        webView?.scrollView.refreshControl?.endRefreshing()
     }
 
     @objc private func settingsTapped() {
@@ -302,6 +367,7 @@ public class MoodeWebViewPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelega
         errorReported = true
         hasContent = false
         stopTimeout()
+        stopRefreshing()
         spinner?.stopAnimating()
         setVisible(false)
         notifyListeners("loadError", data: [
@@ -467,6 +533,7 @@ public class MoodeWebViewPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelega
 
     public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         stopTimeout()
+        stopRefreshing()
         reveal()
     }
 

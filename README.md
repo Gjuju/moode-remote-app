@@ -26,6 +26,8 @@ server cannot be reached.
 | Save (add / edit) | Stored **only after the address is validated**, then the instance is opened |
 | Two addresses (e.g. Ethernet + Wi-Fi) | The address that worked last is tried first; if it fails (unreachable, timeout, TLS error, not moOde), the other one is tried |
 | Server unreachable | Error screen: **Retry**, **Edit URL**, plus **Other instances** when there are several |
+| Pull down from the top of the page | Reloads the current moOde page, as in a browser (see *Pull-to-refresh*) |
+| App back in the foreground | The page is told it is visible again (`visibilitychange`); moOde resyncs itself. No automatic reload |
 | Android Back | WebView history; otherwise the app goes to the background (moOde UI is kept) |
 | Android volume keys | While the moOde UI is displayed: moOde's volume (± the instance's volume step per press, 1 by default, repeated while held). Elsewhere: phone volume as usual |
 
@@ -111,6 +113,30 @@ Once verified, the WebView is **locked on the verified origin(s)** (`host:port`)
 scripted navigations to any other origin are blocked; a link tapped by the user opens in the
 system browser. The Dashboard's "open this player" action is only accepted from a verified page,
 and the player is itself verified when the app switches to it.
+
+### Pull-to-refresh
+
+Pulling down reloads the current page of the connected instance, like a mobile browser, but
+**only when the touched content is at its top**. moOde scrolls most of its views inside their own
+containers (library, queue, Configure pages), not the document, so at each touch the app asks the
+page what is under the finger:
+
+- the document and every scrolled container under the finger must be at their top: otherwise the
+  gesture just scrolls the list back up;
+- never on controls that are dragged: volume and time knobs, sliders, form fields
+  (`input`, `canvas`, elements whose id/class contains `knob` or `slider`).
+
+The reload is a GET of the current address (a page shown after a Configure form submission is not
+posted again), on the same verified origin, with the same lock. Android: `SwipeRefreshLayout`;
+iOS: `UIRefreshControl` on the WebView's scroll view, with the same check.
+
+### Background and foreground
+
+While the phone sleeps, moOde's page misses the changes moOde pushes (renderer on/off, metadata).
+The app forwards its pause/resume to the moOde WebView (Android `WebView.onPause()/onResume()`;
+WKWebView does it by itself), so the page gets `visibilitychange` → `visible` on return and moOde
+resyncs from its own `visChange()` handler. The page is deliberately **not** reloaded on each
+return: it is slow and loses the position in the library; pull-to-refresh is there when needed.
 
 ### Links
 
@@ -406,3 +432,6 @@ the iOS build (needs macOS/Xcode), `.local` mDNS resolution, DynDNS and HTTPS ag
 14. Instance with two addresses, the one that worked last unreachable → the other one opens, and
     is tried first at the next connection.
 15. Volume step set to N (Android) → each volume key press changes moOde's volume by N.
+16. Pull down at the top of a page → reload. Pull down in a scrolled list → the list scrolls, no
+    reload. Dragging the volume knob down → no reload.
+17. App sent to the background and back → the page goes `hidden` then `visible`, without reload.
