@@ -35,6 +35,8 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -48,6 +50,7 @@ import java.net.SocketTimeoutException;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
@@ -72,7 +75,8 @@ import org.json.JSONObject;
  *          verified {url, version} (server identified as moOde; version from X-Moode-Server-Ver),
  *          backButton {} (system Back while a local screen is displayed)
  * Pull-to-refresh reloads the current moOde page, only when the touched content is at its top.
- * Pause/resume are forwarded to the WebView (the page gets visibilitychange).
+ * Pause/resume are forwarded to the WebView (the page gets visibilitychange). On return, moOde's
+ * long-polls cut while in the background are restarted at once (RESYNC_JS).
  * Native:  handleKeyEvent(KeyEvent), called by MainActivity: hardware volume keys -> moOde volume
  *          (REST API set_volume -up/-dn N, N = volumeStep per press, 1 to 10).
  */
@@ -149,6 +153,50 @@ public class MoodeWebViewPlugin extends Plugin {
           var header = menu.querySelector('#menu-header-player-name');
           menu.insertBefore(li, header ? header.nextSibling : menu.firstChild);
           return true;
+        })();
+        """;
+
+    /**
+     * Injected at document start (fallback: after each load). Keep in sync with the iOS plugin.
+     * moOde keeps two long-polls open (engine-mpd.php, engine-cmd.php). While the app is in the
+     * background the system cuts their connections, but the page only notices several seconds
+     * after coming back (measured: 5 s, then moOde's own 3 s retry delay). On return after a few
+     * seconds away, they are aborted: moOde's error path then reconnects them at once (plus its
+     * 3 s delay) and reloads the full status.
+     */
+    static final String RESYNC_JS = """
+        (function () {
+          if (window.__moodeRemoteResync) return;
+          window.__moodeRemoteResync = true;
+          var LONG_POLL = /(^|[/])engine-(mpd|cmd)[.]php/;
+          var MIN_AWAY_MS = 3000;
+          var inFlight = new Set();
+          var hiddenAt = document.visibilityState === 'hidden' ? Date.now() : 0;
+          var open = XMLHttpRequest.prototype.open, send = XMLHttpRequest.prototype.send;
+          XMLHttpRequest.prototype.open = function (method, url) {
+            this.__moodeLongPoll = LONG_POLL.test(String(url));
+            return open.apply(this, arguments);
+          };
+          XMLHttpRequest.prototype.send = function () {
+            var xhr = this;
+            if (xhr.__moodeLongPoll) {
+              inFlight.add(xhr);
+              xhr.addEventListener('loadend', function () { inFlight.delete(xhr); });
+            }
+            return send.apply(this, arguments);
+          };
+          document.addEventListener('visibilitychange', function () {
+            if (document.visibilityState === 'hidden') {
+              hiddenAt = Date.now();
+              return;
+            }
+            var away = hiddenAt ? Date.now() - hiddenAt : 0;
+            hiddenAt = 0;
+            if (away < MIN_AWAY_MS) return;
+            var stale = Array.from(inFlight);
+            inFlight.clear();
+            stale.forEach(function (xhr) { xhr.abort(); });
+          });
         })();
         """;
 
@@ -389,6 +437,11 @@ public class MoodeWebViewPlugin extends Plugin {
         s.setAllowContentAccess(false);
 
         CookieManager.getInstance().setAcceptCookie(true);
+
+        // Before moOde's scripts run, so that its first long-polls are tracked too.
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(webView, RESYNC_JS, Collections.singleton("*"));
+        }
 
         webView.setWebViewClient(new MoodeClient());
         webView.setWebChromeClient(new MoodeChromeClient());
@@ -787,6 +840,7 @@ public class MoodeWebViewPlugin extends Plugin {
             }
             CookieManager.getInstance().flush();
             if (!errorReported) {
+                view.evaluateJavascript(RESYNC_JS, null); // no-op when injected at document start
                 view.evaluateJavascript(INTEGRATION_JS, result -> {
                     if (settingsButton != null) settingsButton.setVisibility("true".equals(result) ? View.GONE : View.VISIBLE);
                 });

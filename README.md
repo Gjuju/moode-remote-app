@@ -27,7 +27,7 @@ server cannot be reached.
 | Two addresses (e.g. Ethernet + Wi-Fi) | The address that worked last is tried first; if it fails (unreachable, timeout, TLS error, not moOde), the other one is tried |
 | Server unreachable | Error screen: **Retry**, **Edit URL**, plus **Other instances** when there are several |
 | Pull down from the top of the page | Reloads the current moOde page, as in a browser (see *Pull-to-refresh*) |
-| App back in the foreground | The page is told it is visible again (`visibilitychange`); moOde resyncs itself. No automatic reload |
+| App back in the foreground | The page is told it is visible again (`visibilitychange`); moOde resyncs itself, its connections cut in the background are restarted at once. No automatic reload |
 | Android Back | WebView history; otherwise the app goes to the background (moOde UI is kept) |
 | Android volume keys | While the moOde UI is displayed: moOde's volume (± the instance's volume step per press, 1 by default, repeated while held). Elsewhere: phone volume as usual |
 
@@ -137,6 +137,12 @@ The app forwards its pause/resume to the moOde WebView (Android `WebView.onPause
 WKWebView does it by itself), so the page gets `visibilitychange` → `visible` on return and moOde
 resyncs from its own `visChange()` handler. The page is deliberately **not** reloaded on each
 return: it is slow and loses the position in the library; pull-to-refresh is there when needed.
+
+moOde's page keeps two long-polls open (`engine-mpd.php`, `engine-cmd.php`). In the background
+the system cuts their connections, but the page only notices several seconds after coming back
+(about 9 s measured on Android before moOde reconnected). A script injected at document start
+tracks these requests and, when the page is visible again after at least 3 s away, aborts them:
+moOde reconnects through its usual error path (its own 3 s retry delay) and reloads the status.
 
 ### Links
 

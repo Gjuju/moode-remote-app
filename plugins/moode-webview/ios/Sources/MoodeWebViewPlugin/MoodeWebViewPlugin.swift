@@ -15,7 +15,8 @@ import Capacitor
 /// JS API:  open({url, volumeStep}), show() -> {shown}, moveToBackground() (no-op on iOS)
 ///          volumeStep is ignored: no volume key handling on iOS.
 /// Pull-to-refresh reloads the current moOde page, only when the touched content is at its top.
-/// Background/foreground: WKWebView itself fires visibilitychange on the page (moOde resyncs then).
+/// Background/foreground: WKWebView itself fires visibilitychange on the page (moOde resyncs then);
+/// moOde's long-polls cut while in the background are restarted at once (resyncJS).
 /// Events:  loadError {kind, code, message, status, url}, settingsRequested {},
 ///          openInstance {url, name} (player tapped in moOde's Dashboard),
 ///          verified {url, version} (server identified as moOde; version from X-Moode-Server-Ver)
@@ -140,6 +141,47 @@ public class MoodeWebViewPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelega
         })();
         """
 
+    /// Injected at document start. Keep in sync with the Android plugin (RESYNC_JS).
+    /// moOde keeps two long-polls open (engine-mpd.php, engine-cmd.php). While the app is in the
+    /// background the system cuts their connections, but the page only notices several seconds
+    /// after coming back. On return after a few seconds away, they are aborted: moOde's error path
+    /// then reconnects them at once (plus its 3 s delay) and reloads the full status.
+    private static let resyncJS = """
+        (function () {
+          if (window.__moodeRemoteResync) return;
+          window.__moodeRemoteResync = true;
+          var LONG_POLL = /(^|[/])engine-(mpd|cmd)[.]php/;
+          var MIN_AWAY_MS = 3000;
+          var inFlight = new Set();
+          var hiddenAt = document.visibilityState === 'hidden' ? Date.now() : 0;
+          var open = XMLHttpRequest.prototype.open, send = XMLHttpRequest.prototype.send;
+          XMLHttpRequest.prototype.open = function (method, url) {
+            this.__moodeLongPoll = LONG_POLL.test(String(url));
+            return open.apply(this, arguments);
+          };
+          XMLHttpRequest.prototype.send = function () {
+            var xhr = this;
+            if (xhr.__moodeLongPoll) {
+              inFlight.add(xhr);
+              xhr.addEventListener('loadend', function () { inFlight.delete(xhr); });
+            }
+            return send.apply(this, arguments);
+          };
+          document.addEventListener('visibilitychange', function () {
+            if (document.visibilityState === 'hidden') {
+              hiddenAt = Date.now();
+              return;
+            }
+            var away = hiddenAt ? Date.now() - hiddenAt : 0;
+            hiddenAt = 0;
+            if (away < MIN_AWAY_MS) return;
+            var stale = Array.from(inFlight);
+            inFlight.clear();
+            stale.forEach(function (xhr) { xhr.abort(); });
+          });
+        })();
+        """
+
     // MARK: - JS methods
 
     @objc func open(_ call: CAPPluginCall) {
@@ -252,6 +294,9 @@ public class MoodeWebViewPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelega
         config.websiteDataStore = .default() // persistent cookies / localStorage
         config.allowsInlineMediaPlayback = true
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
+        // Before moOde's scripts run, so that its first long-polls are tracked too.
+        config.userContentController.addUserScript(
+            WKUserScript(source: Self.resyncJS, injectionTime: .atDocumentStart, forMainFrameOnly: true))
 
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
